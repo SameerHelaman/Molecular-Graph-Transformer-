@@ -23,7 +23,8 @@ from lightning.fabric.strategies import FSDPStrategy
 def train(args, model, loader, optimizer, criterion, fabric):
     model.train()
     optimizer.zero_grad()
-    epoch_loss = torch.zeros(2).to(fabric.local_rank)
+    device = fabric.device
+    epoch_loss = torch.zeros(2, device=device)
 
     for iteration, (g, lg, fg, target, _) in enumerate(loader):
 
@@ -50,8 +51,9 @@ def train(args, model, loader, optimizer, criterion, fabric):
 
 def validate(args, model, loader, criterion, fabric):
     model.eval()
-    epoch_error = torch.zeros(2).to(fabric.local_rank)
-    epoch_indiv_error = [torch.zeros(2).to(fabric.local_rank) for _ in range(args.out_dims)]
+    device = fabric.device
+    epoch_error = torch.zeros(2, device=device)
+    epoch_indiv_error = [torch.zeros(2, device=device) for _ in range(args.out_dims)]
 
     for g, lg, fg, target, _ in loader:
         with torch.no_grad():

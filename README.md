@@ -10,6 +10,7 @@ be used to predic material properties. There are two functionalities provided wi
 * [Usage and Examples](#-usage-and-examples)
   * [Installation](#-installation)
   * [Dataset](#-dataset)
+  * [Using SMILES CSV Data](#-using-smiles-csv-data)
   * [Using Pre-Trained Models](#-using-pre-trained-models)
   * [Training and Testing your own model](#-training-and-testing-your-own-model)
 * [Funding](#-funding)
@@ -53,6 +54,35 @@ conda install -c dglteam/label/th24_cu124 dgl
 conda install pymatgen -c conda-forge
 ```
 
+- [RDKit](https://www.rdkit.org/) for SMILES-to-structure conversion
+```
+conda install rdkit -c conda-forge
+```
+
+- Optional packages commonly used during local experimentation
+```
+conda install pandas numpy scikit-learn matplotlib tqdm jupyterlab -c conda-forge
+```
+
+### Windows / CPU-tested environment
+
+The original README targets a CUDA-based setup. A CPU-only environment that was tested on Windows for
+SMILES conversion, training and testing is:
+
+```
+conda create -n mgt_clean python=3.11 -y
+conda activate mgt_clean
+conda install pytorch==2.3.0 torchvision==0.18.0 torchaudio==2.3.0 cpuonly -c pytorch -y
+conda install lightning pymatgen rdkit pandas numpy scikit-learn matplotlib tqdm jupyterlab -c conda-forge -y
+python -m pip install dgl torchdata==0.7.1 pydantic
+```
+
+You can verify the core stack with:
+
+```
+python -c "import torch, dgl; from torchdata.datapipes.iter import IterDataPipe; print(torch.__version__, dgl.__version__)"
+```
+
 <a name="dataset"></a>
 ## Dataset
 -------------------------
@@ -67,6 +97,36 @@ A user needs the following to set-up a dataset to train, test and run inference 
  
 An example dataset can be found in [examples/example_data](examples/example_data), testing and 
 training dataset have to be saved in different folders, each with all three components.
+
+When `training.py` is used, the train/validation split happens at runtime using `--train_split`
+and `--val_split` (defaults: `0.8` and `0.2`). The original dataset folder is not modified.
+
+<a name="smiles"></a>
+## Using SMILES CSV Data
+-------------------------
+This repository does not consume SMILES strings directly in `utils/datasets.py`. Instead, SMILES
+must be converted into structure files such as `.xyz` before training or testing.
+
+The helper script [utils/smiles_to_dataset.py](utils/smiles_to_dataset.py) converts a CSV file with
+a SMILES column into a dataset folder that matches the format expected by the project.
+
+Example:
+
+```
+python utils/smiles_to_dataset.py --input_csv ..\CHEMBL217_clean.csv --output_root .\chembl217_dataset --smiles_column smiles --target_columns pchembl_value --skip_invalid
+```
+
+This creates:
+
+- `chembl217_dataset/id_prop.csv`
+- `chembl217_dataset/atom_init.json`
+- `chembl217_dataset/raw/*.xyz`
+
+Notes:
+
+- By default, the structure ID is derived from the SMILES string and sanitized for use as a filename.
+- Invalid molecules can be skipped with `--skip_invalid`.
+- For molecular data converted from SMILES, use `--periodic 0` in training and testing commands.
 
 <a name="pretrain"></a>
 ## Using Pre-Trained Models
@@ -122,6 +182,17 @@ after running the [training.py](training.py) file, you will obtain:
 Help for the [training.py](training.py) file and its command line arguments can be obtained using ``` 
 training.py -h ```
 
+For a single-output molecular property dataset such as `CHEMBL217`, a practical CPU command is:
+
+```
+python training.py --root .\chembl217_dataset\ --model_path .\saved_models\ --periodic 0 --out_dims 1 --out_names pchembl_value --n_devices 1 --accelerator cpu --epochs 5
+```
+
+Notes:
+
+- `training.py` saves checkpoints such as `lowest.ckpt` and `end_model.ckpt` in `--model_path`.
+- For CPU runs, the repository was adjusted so Fabric uses CPU-safe device handling instead of assuming CUDA.
+
 ### Testing
 
 To test your own model you'll first need to have made a [custom dataset](#-dataset), you can 
@@ -141,6 +212,17 @@ after running the [testing.py](testing.py) file, you will obtain:
 
 Help for the [testing.py](testing.py) file and its command line arguments can be obtained using ``` 
 testing.py -h ```
+
+For the same single-output molecular dataset, a practical CPU command is:
+
+```
+python testing.py --root .\chembl217_dataset\ --model_path .\saved_models\ --model_name lowest.ckpt --periodic 0 --out_dims 1 --out_names pchembl_value --n_devices 1 --accelerator cpu
+```
+
+Important:
+
+- `testing.py` evaluates the entire dataset folder passed with `--root`.
+- If you test on the same folder used for training, you are not evaluating on a separate held-out test set.
 
 <a name="fund"></a>
 # Funding

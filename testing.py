@@ -77,7 +77,12 @@ def main(args):
     )
     policy = {encoder, EdgeGatedGraphConv, multiheaded}
     fsdp_strategy = FSDPStrategy(auto_wrap_policy=policy, state_dict_type='full')
-    fabric = Fabric(accelerator=args.accelerator, devices=args.n_devices, num_nodes=args.n_nodes, strategy=fsdp_strategy, loggers=logger)
+    if args.accelerator == 'cpu' or args.accelerator == 'mps':
+        fabric = Fabric(accelerator=args.accelerator, devices=args.n_devices, num_nodes=args.n_nodes, loggers=logger)
+    elif args.accelerator == 'gpu' or args.accelerator == 'cuda':
+        fabric = Fabric(accelerator=args.accelerator, devices=args.n_devices, num_nodes=args.n_nodes, strategy=fsdp_strategy, loggers=logger)
+    else:
+        fabric = Fabric(accelerator='auto', devices=args.n_devices, num_nodes=args.n_nodes, loggers=logger)
     fabric.launch()
 
     # ------------------------------------- DATASET SETUP -------------------------------------
